@@ -26,7 +26,7 @@ GitHub Actions (weekdays 6:15 pm IST + Saturday full refresh)
 
 **Read path (production):** the frontend loads `/bundle.json` from Vercel's CDN — the whole
 universe with both bases' (ATH / 52W) metrics, indexes, and freshness in one file. The browser
-caches it in IndexedDB keyed by `data_as_of`: refreshes and repeat visits hydrate instantly with
+caches it in IndexedDB keyed by `refreshed_on` (the run date; `data_as_of` is the trading day the prices are from): refreshes and repeat visits hydrate instantly with
 no loading screen, then revalidate in the background and swap in silently when newer data exists.
 First-ever visits show a staged boot screen with fetch progress. After the one load, every
 filter/preset/search/watchlist interaction runs in memory (`frontend/src/screen.ts` mirrors the

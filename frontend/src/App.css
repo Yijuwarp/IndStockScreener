@@ -331,6 +331,10 @@
   font-family: inherit;
 }
 
+.index-panel-stale {
+  color: var(--text-dim);
+}
+
 .index-panel-note {
   margin: 8px 0 0;
   font-size: 11px;

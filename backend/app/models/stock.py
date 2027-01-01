@@ -22,7 +22,8 @@ class Stock(Base):
     all_time_high_date = Column(Date, nullable=True)
     week_52_high = Column(Float, nullable=True)
     week_52_high_date = Column(Date, nullable=True)
-    last_updated = Column(Date, nullable=True)
+    last_updated = Column(Date, nullable=True)  # day the refresh ran, not the trading day
+    last_price_date = Column(Date, nullable=True)  # trading day current_price is from
     avg_weekly_volume = Column(BigInteger, nullable=True)  # trailing 12-week average, liquidity floor
     cap_category = Column(String, nullable=True)  # "Large", "Mid", or "Small" -- rank-based (SEBI convention)
     weeks_of_history = Column(Integer, nullable=True)  # count of weekly bars, for the min-history filter
@@ -120,14 +121,14 @@ class MarketIndex(Base):
     id = Column(Integer, primary_key=True)
     code = Column(String, nullable=False, unique=True)  # "NIFTY50", "NIFTYMIDCAP100"
     name = Column(String, nullable=False)
-    yf_ticker = Column(String, nullable=False, unique=True)  # "^NSEI", "^CRSMID"
+    yf_ticker = Column(String, nullable=False, unique=True)  # "^NSEI", "NIFTY_MIDCAP_100.NS"
 
     current_price = Column(Float, nullable=True)
     ema_21d = Column(Float, nullable=True)
     ema_50d = Column(Float, nullable=True)
     ema_200d = Column(Float, nullable=True)
     ema_300d = Column(Float, nullable=True)
-    last_updated = Column(Date, nullable=True)
+    last_updated = Column(Date, nullable=True)  # trading day current_price is from
 
 
 class IndexPrice(Base):
