@@ -1,12 +1,13 @@
 """Ingestion for the Index Check-in panel -- informational only, not wired into stock screening.
 
-Only NIFTY 50 and NIFTY Midcap 100 are tracked: NIFTY Smallcap 100 has no yfinance
+NIFTY 50, Midcap 100 and Midcap 50 are tracked. NIFTY Smallcap 100 has no yfinance
 ticker that returns historical OHLC (^CNXSC resolves but only returns a single
 snapshot row), so it's deferred until a non-yfinance data source is available.
 
 Yahoo dropped ^CRSMID, and the working Midcap 100 ticker only returns the latest
 close. Each run stores that close, and the averages are computed from the stored
-closes once there are enough of them.
+closes once there are enough of them. Midcap 50 has full history on Yahoo, so it
+shows midcap averages in the meantime.
 """
 import pandas as pd
 import yfinance as yf
@@ -18,6 +19,7 @@ from app.services.ingestion import _ema
 TRACKED_INDEXES = [
     {"code": "NIFTY50", "name": "NIFTY 50", "yf_ticker": "^NSEI"},
     {"code": "NIFTYMIDCAP100", "name": "NIFTY Midcap 100", "yf_ticker": "NIFTY_MIDCAP_100.NS"},
+    {"code": "NIFTYMIDCAP50", "name": "NIFTY Midcap 50", "yf_ticker": "^NSEMDCP50"},
 ]
 
 EMA_SPANS = (21, 50, 200, 300)
