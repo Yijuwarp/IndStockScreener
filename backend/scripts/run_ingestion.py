@@ -8,6 +8,7 @@ forces a full-history refetch of everything -- run it weekly as a safety net.
 """
 import sys
 
+from app.db.migrations import migrate_new_columns
 from app.db.session import SessionLocal, engine, Base
 from app.models.stock import Stock, WeeklyPrice, BreakoutMetrics, MarketIndex, IndexPrice
 from app.services.ingestion import batch_upsert_stock_history, recompute_cap_categories
@@ -17,6 +18,7 @@ from scripts.seed_stocks import seed_nse
 
 def main():
     Base.metadata.create_all(bind=engine)
+    migrate_new_columns(engine)
     db = SessionLocal()
     try:
         print("Syncing stock universe from NSE...")

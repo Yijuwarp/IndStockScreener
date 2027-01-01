@@ -81,7 +81,10 @@ export type BundleStock = Omit<
 
 export interface Bundle {
   refreshing: boolean;
+  /** Trading day the prices are from. */
   data_as_of: string | null;
+  /** Day the refresh ran. Absent in bundles cached before the field existed. */
+  refreshed_on?: string | null;
   indexes: MarketIndex[];
   stocks: BundleStock[];
 }

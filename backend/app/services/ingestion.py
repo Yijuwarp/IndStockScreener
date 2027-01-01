@@ -485,13 +485,17 @@ def upsert_stock_history(db: Session, stock: Stock, hist: pd.DataFrame | None = 
         stock.ema_50d = _ema(closes, 50)
         stock.ema_200d = _ema(closes, 200)
     else:
-        prev_run = stock.last_updated or dt.date.min
-        new_closes = daily_df[daily_df["date"] > prev_run]["close"].dropna()
+        # Resume after the last trading day already included. The run date won't do: a
+        # run that finishes after midnight would skip the next day's close.
+        seen_until = stock.last_price_date or stock.last_updated or dt.date.min
+        new_closes = daily_df[daily_df["date"] > seen_until]["close"].dropna()
         stock.ema_21d = _ema_advance(stock.ema_21d, new_closes, 21)
         stock.ema_50d = _ema_advance(stock.ema_50d, new_closes, 50)
         stock.ema_200d = _ema_advance(stock.ema_200d, new_closes, 200)
 
     stock.last_updated = dt.date.today()
+    if not closes.empty:
+        stock.last_price_date = daily_df.loc[closes.index[-1], "date"]
 
     weekly_rows = (
         db.query(WeeklyPrice)

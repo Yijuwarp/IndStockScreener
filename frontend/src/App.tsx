@@ -593,6 +593,10 @@ function App() {
     let cancelled = false;
     let cachedAsOf: string | null | undefined;
 
+    // A Saturday full refresh changes the data without changing the trading day, so
+    // compare the run date when the bundle has one.
+    const versionOf = (bundle: Awaited<ReturnType<typeof fetchBundle>>) => bundle.refreshed_on ?? bundle.data_as_of;
+
     const applyBundle = (bundle: Awaited<ReturnType<typeof fetchBundle>>) => {
       setStatus({ refreshing: bundle.refreshing, data_as_of: bundle.data_as_of });
       setIndexes(bundle.indexes);
@@ -609,7 +613,7 @@ function App() {
         .then((bundle) => {
           if (cancelled) return;
           // Don't clobber an already-hydrated cache with identical data.
-          if (cachedAsOf === undefined || bundle.data_as_of !== cachedAsOf) applyBundle(bundle);
+          if (cachedAsOf === undefined || versionOf(bundle) !== cachedAsOf) applyBundle(bundle);
           setError(null);
           setBootPhase("done"); // shown phase walks any remaining steps at its own pace
           void saveCachedBundle(bundle);
@@ -628,7 +632,7 @@ function App() {
     loadCachedBundle().then((cached) => {
       if (cancelled) return;
       if (cached) {
-        cachedAsOf = cached.data_as_of;
+        cachedAsOf = versionOf(cached);
         applyBundle(cached);
         setBootPhase("done");
         setShownPhase("done"); // skip the boot screen entirely on a cache hit
@@ -1095,16 +1099,22 @@ function App() {
             </thead>
             <tbody>
               {indexes.map((idx) => {
+                // An index that missed a refresh is labelled and not coloured as if current.
+                const behind =
+                  idx.last_updated != null && status?.data_as_of != null && idx.last_updated < status.data_as_of;
                 const emaClass = (ema: number | null | undefined) =>
-                  idx.current_price == null || ema == null ? "" : idx.current_price >= ema ? "positive" : "negative";
+                  behind || idx.current_price == null || ema == null ? "" : idx.current_price >= ema ? "positive" : "negative";
                 return (
                   <tr key={idx.id}>
-                    <td className="col-text">{idx.name}</td>
+                    <td className="col-text">
+                      {idx.name}
+                      {behind && <span className="index-panel-stale"> (as of {idx.last_updated})</span>}
+                    </td>
                     <td>{fmtPrice(idx.current_price)}</td>
-                    <td className={emaClass(idx.ema_21d)}>{fmtPrice(idx.ema_21d)}</td>
-                    <td className={emaClass(idx.ema_50d)}>{fmtPrice(idx.ema_50d)}</td>
-                    <td className={emaClass(idx.ema_200d)}>{fmtPrice(idx.ema_200d)}</td>
-                    <td className={emaClass(idx.ema_300d)}>{fmtPrice(idx.ema_300d)}</td>
+                    <td className={emaClass(idx.ema_21d)}>{fmtPrice(idx.ema_21d) || "—"}</td>
+                    <td className={emaClass(idx.ema_50d)}>{fmtPrice(idx.ema_50d) || "—"}</td>
+                    <td className={emaClass(idx.ema_200d)}>{fmtPrice(idx.ema_200d) || "—"}</td>
+                    <td className={emaClass(idx.ema_300d)}>{fmtPrice(idx.ema_300d) || "—"}</td>
                   </tr>
                 );
               })}
@@ -1115,6 +1125,11 @@ function App() {
               )}
             </tbody>
           </table>
+          {indexes.some((i) => i.ema_300d == null) && (
+            <p className="index-panel-note">
+              Blank averages don't have enough daily closes stored yet. They fill in as history builds up.
+            </p>
+          )}
           <p className="index-panel-note">
             NIFTY Smallcap 100 isn't shown — no reliable historical data source yet for it.
           </p>

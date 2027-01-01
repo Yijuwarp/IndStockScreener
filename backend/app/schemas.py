@@ -133,7 +133,8 @@ class BundleStockOut(BaseModel):
 class BundleOut(BaseModel):
     """Everything a frontend session needs, served in a single request."""
     refreshing: bool
-    data_as_of: Optional[dt.date]
+    data_as_of: Optional[dt.date]  # trading day the prices are from
+    refreshed_on: Optional[dt.date] = None  # day the refresh ran; changes even when data_as_of does not
     indexes: list[IndexOut]
     stocks: list[BundleStockOut]
 

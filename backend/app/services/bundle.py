@@ -63,13 +63,15 @@ def build_bundle(db: Session) -> dict:
 
     # Use max (latest) updated date so an isolated delisted or stale stock does not
     # pin data_as_of to an old date forever and block frontend cache revalidation.
-    data_as_of = (
-        db.query(sa_func.max(Stock.last_updated)).filter(Stock.last_updated.isnot(None)).scalar()
-    )
+    refreshed_on = db.query(sa_func.max(Stock.last_updated)).scalar()
+    # The trading day the prices are from. Databases not refreshed since this column
+    # was added only have the run date.
+    data_as_of = db.query(sa_func.max(Stock.last_price_date)).scalar() or refreshed_on
 
     return {
         "refreshing": refresh_status.refreshing,
         "data_as_of": data_as_of,
+        "refreshed_on": refreshed_on,
         "indexes": db.query(MarketIndex).all(),
         "stocks": rows,
     }
