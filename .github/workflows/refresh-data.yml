@@ -12,6 +12,10 @@ on:
         description: "Force full-history refresh"
         type: boolean
         default: false
+      indexes_only:
+        description: "Refresh only the index panel (about a minute)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write  # the job commits the exported bundle.json
@@ -38,7 +42,9 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
-          if [ "${{ github.event.schedule }}" = "0 3 * * 6" ] || [ "${{ inputs.full }}" = "true" ]; then
+          if [ "${{ inputs.indexes_only }}" = "true" ]; then
+            python -m scripts.run_ingestion --indexes-only
+          elif [ "${{ github.event.schedule }}" = "0 3 * * 6" ] || [ "${{ inputs.full }}" = "true" ]; then
             python -m scripts.run_ingestion --full
           else
             python -m scripts.run_ingestion

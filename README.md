@@ -35,7 +35,8 @@ backend's `screen_stocks` semantics) — zero further requests.
 **Write path:** `.github/workflows/refresh-data.yml` runs ingestion on GitHub runners (Yahoo
 rate-limits datacenter IPs, so ingestion cannot run on Render — set `DISABLE_SELF_REFRESH=1`
 there), then runs `scripts/export_bundle.py` and commits the result, which triggers the Vercel
-deploy. Manual refresh: `gh workflow run refresh-data.yml` (add `-f full=true` for full history).
+deploy. Manual refresh: `gh workflow run refresh-data.yml` (add `-f full=true` for full history, or
+`-f indexes_only=true` to refresh just the index panel in about a minute).
 
 **Fallback API:** `GET /stocks/bundle` on the Render backend serves the same payload for local
 dev (so the app reflects the local DB) and as a production fallback if the static file is

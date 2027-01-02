@@ -1,10 +1,11 @@
 """Refresh historical prices + snapshot fields for every stock in the DB.
 
-Run with: python -m scripts.run_ingestion [--full]
+Run with: python -m scripts.run_ingestion [--full | --indexes-only]
 
 Default runs are incremental (short fetch window per stock, with automatic full
 refetch for stocks whose prices were back-adjusted by a split/bonus). --full
 forces a full-history refetch of everything -- run it weekly as a safety net.
+--indexes-only refreshes just the Index Check-in data (about a minute).
 """
 import sys
 
@@ -19,6 +20,10 @@ def main():
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
+        if "--indexes-only" in sys.argv:
+            refresh_all_indexes(db)
+            return
+
         print("Syncing stock universe from NSE...")
         seed_count = seed_nse(db)
         if seed_count > 0:
