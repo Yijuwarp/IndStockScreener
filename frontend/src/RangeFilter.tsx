@@ -93,6 +93,7 @@ export function RangeFilterButton({ label, fields, criteria, onApply, tooltip }:
       {open && (
         <div
           className="range-filter-popover"
+          data-label={label}
           onKeyDown={(e) => {
             if (e.key === "Enter" && e.target instanceof HTMLInputElement) apply();
             if (e.key === "Escape") setOpen(false);

@@ -548,7 +548,72 @@ type BootPhase = "booting" | "fetching" | "ready" | "done";
 const BOOT_ORDER: BootPhase[] = ["booting", "fetching", "ready", "done"];
 const BOOT_STEP_HOLD_MS = 500; // minimum time each boot step stays on screen
 
+const PHONE_QUERY = "(max-width: 720px)";
+
+function useIsPhone(): boolean {
+  const [isPhone, setIsPhone] = useState(() => window.matchMedia(PHONE_QUERY).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(PHONE_QUERY);
+    const onChange = () => setIsPhone(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  return isPhone;
+}
+
+const COLUMN_BY_KEY = new Map(COLUMNS.map((c) => [c.key, c]));
+const CARD_METRICS = ["extension_pct", "stop_dist", "breakout_volume_ratio", "breakout_age_weeks"];
+const CARD_METRIC_LABELS: Record<string, string> = {
+  extension_pct: "Extension",
+  stop_dist: "Stop dist",
+  breakout_volume_ratio: "Volume",
+  breakout_age_weeks: "Age",
+};
+const PHONE_SORTS = ["weekly_pct_change", "score", "extension_pct", "stop_dist", "breakout_age_weeks", "market_cap", "symbol"];
+
+// Phone counterpart of a table row: everything needed to judge a setup without sideways scrolling.
+function StockCard({ stock: s, watched, onToggleWatch }: { stock: Stock; watched: boolean; onToggleWatch: (symbol: string) => void }) {
+  return (
+    <li className={"stock-card" + (s.status === "ended" ? " ended" : isFreshBreakout(s) ? " fresh" : "")}>
+      <div className="stock-card-top">
+        <button
+          type="button"
+          className={"watch-button" + (watched ? " watched" : "")}
+          aria-label={watched ? `Remove ${s.symbol} from watchlist` : `Add ${s.symbol} to watchlist`}
+          onClick={() => onToggleWatch(s.symbol)}
+        >
+          {watched ? "★" : "☆"}
+        </button>
+        <div className="stock-card-id">
+          <div className="symbol">{COLUMN_BY_KEY.get(PINNED_COLUMN_KEY)!.render(s)}</div>
+          <span className="name-cell">{s.name}</span>
+        </div>
+        <div className="stock-card-price">
+          <strong>{fmtPrice(s.current_price)}</strong>
+          <MovePill pct={s.weekly_pct_change} />
+        </div>
+      </div>
+      <div className="stock-card-mid">
+        <ScoreMeter stock={s} />
+        {COLUMN_BY_KEY.get("status")!.render(s)}
+      </div>
+      <dl>
+        {CARD_METRICS.map((k) => {
+          const c = COLUMN_BY_KEY.get(k)!;
+          return (
+            <div key={k}>
+              <dt>{CARD_METRIC_LABELS[k]}</dt>
+              <dd className={c.colorClass?.(s) ?? ""}>{c.render(s) || "—"}</dd>
+            </div>
+          );
+        })}
+      </dl>
+    </li>
+  );
+}
+
 function App() {
+  const isPhone = useIsPhone();
   const [criteria, setCriteria] = useState<ScreenerCriteria>(DEFAULT_CRITERIA);
   const [results, setResults] = useState<Stock[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -1043,6 +1108,13 @@ function App() {
     </tr>
   );
 
+  const renderCard = (s: Stock) => (
+    <StockCard key={s.id} stock={s} watched={watchlist.includes(s.symbol)} onToggleWatch={toggleWatch} />
+  );
+  const searching = searchQuery.trim() !== "";
+  const activeFilterCount = filterBlocks.filter((f) => FILTER_CRITERIA_KEYS[f.key].some((k) => criteria[k] != null)).length
+    + (criteria.new_all_time_high_this_week || criteria.new_52_week_high_this_week ? 1 : 0);
+
   const topScores = useMemo(
     () =>
       [...results]
@@ -1227,7 +1299,7 @@ function App() {
         </div>
       )}
 
-      <div className="filter-bar">
+      <div className={"filter-bar" + (advancedFiltersOpen ? " open" : "")}>
         <div className="preset-group" role="group" aria-label="Presets">
           {PRESETS.map((p) => {
             const active = criteriaKeyOf(p.criteria) === activePresetKey;
@@ -1245,6 +1317,14 @@ function App() {
             );
           })}
         </div>
+        <button
+          type="button"
+          className="phone-filter-toggle"
+          aria-expanded={advancedFiltersOpen}
+          onClick={() => setAdvancedFiltersOpen((open) => !open)}
+        >
+          Filters · {activeFilterCount} on {advancedFiltersOpen ? "▴" : "▾"}
+        </button>
         <span className="filter-separator" />
         {primaryFilterBlocks.map((f) => <div key={f.key}>{f.node}</div>)}
         {(() => {
@@ -1280,7 +1360,7 @@ function App() {
 
       {error && <p className="error">{error}</p>}
 
-      {topScores.length === 3 && results.length > 3 && !searchQuery.trim() && (
+      {!isPhone && topScores.length === 3 && results.length > 3 && !searchQuery.trim() && (
         <section className="spotlight" aria-label="Highest scores in this screen">
           <h2>Highest scores</h2>
           {topScores.map((s) => (
@@ -1338,10 +1418,31 @@ function App() {
         <input
           className="search-input"
           type="search"
-          placeholder="Search symbol or name…"
+          placeholder={isPhone ? "Search" : "Search symbol or name…"}
+          aria-label="Search symbol or name"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
         />
+        {isPhone && (
+          <span className="phone-sort">
+            <select
+              aria-label="Sort by"
+              value={sort.key}
+              onChange={(e) => setSort({ key: e.target.value, dir: e.target.value === "symbol" ? 1 : -1 })}
+            >
+              {(PHONE_SORTS.includes(sort.key) ? PHONE_SORTS : [sort.key, ...PHONE_SORTS]).map((k) => (
+                <option key={k} value={k}>{COLUMN_BY_KEY.get(k)?.label ?? k}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              aria-label={sort.dir === 1 ? "Ascending, switch to descending" : "Descending, switch to ascending"}
+              onClick={() => setSort((prev) => ({ key: prev.key, dir: prev.dir === 1 ? -1 : 1 }))}
+            >
+              {sort.dir === 1 ? "▲" : "▼"}
+            </button>
+          </span>
+        )}
         <div className="column-picker" ref={columnMenuRef}>
           <button type="button" className="column-picker-button" onClick={() => setColumnMenuOpen((v) => !v)}>
             Columns ▾
@@ -1402,6 +1503,35 @@ function App() {
         </div>
       )}
 
+      {isPhone ? (
+        <div className="card-list">
+          {!searching && sortedWatchlist.length > 0 && (
+            <>
+              <button
+                type="button"
+                className="card-list-heading"
+                aria-expanded={watchlistOpen}
+                onClick={() => setWatchlistOpen((v) => !v)}
+              >
+                ★ Watchlist ({sortedWatchlist.length}) {watchlistOpen ? "▴" : "▾"}
+              </button>
+              {watchlistOpen && <ul>{sortedWatchlist.map(renderCard)}</ul>}
+            </>
+          )}
+          {(searching || sortedWatchlist.length > 0) && (
+            <h2 className="card-list-heading">
+              {searching ? "Matching current filters" : "Screen results"} ({displayedResults.length})
+            </h2>
+          )}
+          <ul>{displayedResults.map(renderCard)}</ul>
+          {searching && (
+            <>
+              <h2 className="card-list-heading">Outside current filters ({outsideMatches.length})</h2>
+              <ul>{outsideMatches.map(renderCard)}</ul>
+            </>
+          )}
+        </div>
+      ) : (
       <div className="table-wrap">
         <table>
           <thead>{headerRow}</thead>
@@ -1457,6 +1587,7 @@ function App() {
           </tbody>
         </table>
       </div>
+      )}
 
       {tourStep !== null && (
         <div className="tour-overlay" onClick={closeTour}>

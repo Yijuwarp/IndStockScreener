@@ -66,7 +66,7 @@ export function SelectFilterButton({
         {summary()} ▾
       </button>
       {open && (
-        <div className="range-filter-popover select-filter-popover">
+        <div className="range-filter-popover select-filter-popover" data-label={label}>
           {options.map((opt) => (
             <button
               key={opt.value}
