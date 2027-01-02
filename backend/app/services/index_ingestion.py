@@ -1,8 +1,9 @@
 """Ingestion for the Index Check-in panel and the market-regime banner.
 
-NIFTY 50 comes from yfinance. NIFTY Midcap 100 comes from NSE's own daily index
-files: Yahoo dropped its ticker (^CRSMID) in September 2026, after a last response
-holding one bogus bar that left all four EMAs equal to the price.
+NIFTY 50 comes from yfinance. NIFTY Midcap 100 and Smallcap 100 come from NSE's own
+daily index files: Yahoo dropped the Midcap ticker (^CRSMID) in September 2026, after
+a last response holding one bogus bar that left all four EMAs equal to the price, and
+has never served history for Smallcap (^CNXSC).
 """
 import csv
 import datetime as dt
@@ -17,14 +18,19 @@ from sqlalchemy.orm import Session
 from app.models.stock import MarketIndex, IndexPrice
 from app.services.ingestion import _ema
 
-# yf_ticker is a unique, non-null column, so Midcap 100 keeps its retired ticker as an identifier.
+# yf_ticker is a unique, non-null column, so the NSE-sourced indexes keep their
+# unusable Yahoo tickers as identifiers.
 TRACKED_INDEXES = [
     {"code": "NIFTY50", "name": "NIFTY 50", "yf_ticker": "^NSEI"},
     {"code": "NIFTYMIDCAP100", "name": "NIFTY Midcap 100", "yf_ticker": "^CRSMID"},
+    {"code": "NIFTYSMALLCAP100", "name": "NIFTY Smallcap 100", "yf_ticker": "^CNXSC"},
 ]
 
 # Indexes read from NSE's daily files, by their (case-insensitive) name in those files.
-NSE_INDEX_NAMES = {"NIFTYMIDCAP100": "nifty midcap 100"}
+NSE_INDEX_NAMES = {
+    "NIFTYMIDCAP100": "nifty midcap 100",
+    "NIFTYSMALLCAP100": "nifty smallcap 100",
+}
 
 NSE_INDEX_CLOSE_URL = "https://nsearchives.nseindia.com/content/indices/ind_close_all_{:%d%m%Y}.csv"
 NSE_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}

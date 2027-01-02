@@ -38,6 +38,7 @@ Builds on [PRD.md](./PRD.md). This increment adds course-derived metrics (EMAs, 
   - **NIFTY 50** → ticker `^NSEI` — full reliable daily history.
   - **NIFTY Midcap 100** → ticker `^CRSMID` — confirmed name match, full reliable daily history.
   - **NIFTY Smallcap 100** — dropped from v2. No working yfinance ticker returns historical OHLC (`^CNXSC` resolves and is named correctly but only returns a single snapshot row, no history — EMAs are impossible). Every alternate ticker tried either 404s or is a different instrument (e.g. `SMALLCAP.NS` is a Mirae Asset smallcap *momentum-quality factor ETF*, not the plain index). Revisit if/when a non-yfinance source (e.g. NSE's own index API/CSV) is wired in.
+  - **Update (2027-01-02):** Midcap 100 and Smallcap 100 now come from NSE's daily index files (`ind_close_all_DDMMYYYY.csv`); Yahoo dropped `^CRSMID` in September 2026.
 - Backend: new `Index` + `IndexPrice` tables (mirrors `Stock`/`DailyPrice` shape), seeded with `^NSEI` and `^CRSMID` only. Ingested and EMA-computed on the same schedule as stock data.
 - No filter/gating behavior tied to this in this pass — it's an informational panel only, not wired into stock screening yet (that's the natural v3 follow-up once this panel proves the data is right, and once Smallcap 100 coverage is resolved).
 

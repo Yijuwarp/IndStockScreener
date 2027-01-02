@@ -315,12 +315,6 @@
 
 .index-stale td { color: var(--text-dim); }
 
-.index-panel-note {
-  margin: 8px 0 0;
-  font-size: 11px;
-  color: var(--text-dim);
-}
-
 .error {
   color: var(--red);
   padding: 8px 16px;

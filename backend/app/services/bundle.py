@@ -70,6 +70,6 @@ def build_bundle(db: Session) -> dict:
     return {
         "refreshing": refresh_status.refreshing,
         "data_as_of": data_as_of,
-        "indexes": db.query(MarketIndex).all(),
+        "indexes": db.query(MarketIndex).order_by(MarketIndex.id).all(),
         "stocks": rows,
     }

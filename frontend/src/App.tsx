@@ -1293,9 +1293,6 @@ function App() {
               )}
             </tbody>
           </table>
-          <p className="index-panel-note">
-            NIFTY Smallcap 100 isn't shown — no reliable historical data source yet for it.
-          </p>
         </div>
       )}
 
