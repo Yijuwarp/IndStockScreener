@@ -67,6 +67,24 @@ const CAP_CATEGORY_OPTIONS = [
   { value: "Small", label: "Small" },
 ];
 
+const fieldKeys = (fields: RangeField[]) => fields.map((f) => f.criteriaKey);
+
+// Which criteria each filter button controls.
+const FILTER_CRITERIA_KEYS: Record<string, (keyof ScreenerCriteria)[]> = {
+  market_cap: fieldKeys(MARKET_CAP_FIELDS),
+  resistance: ["resistance"],
+  liquidity: fieldKeys(LIQUIDITY_FIELDS),
+  consolidation: fieldKeys(CONSOLIDATION_FIELDS),
+  extension: fieldKeys(EXTENSION_FIELDS),
+  breakout_age: fieldKeys(BREAKOUT_AGE_FIELDS),
+  pct_from_high: fieldKeys(PCT_FROM_HIGH_FIELDS),
+  stock_age: fieldKeys(STOCK_AGE_FIELDS),
+  volume: fieldKeys(VOLUME_FIELDS),
+  price: fieldKeys(PRICE_FIELDS),
+  exchange: ["exchange"],
+  cap_category: ["cap_category"],
+};
+
 // Course presets, applied on first load: market cap floor/ceiling, breakout-volume liquidity
 // threshold, and the IPO-base stock-age window.
 const DEFAULT_CRITERIA: ScreenerCriteria = {
@@ -203,6 +221,54 @@ function scoreTooltip(s: Stock): string {
     .join("\n");
 }
 
+const scoreTone = (score: number) => (score >= 6 ? "high" : score >= 4 ? "mid" : "low");
+
+// One pip per criterion, so a score reads as a meter before it reads as a number.
+function ScoreMeter({ stock }: { stock: Stock }) {
+  const score = scoreStock(stock);
+  return (
+    <span className={`score-meter ${scoreTone(score)}`} title={scoreTooltip(stock)}>
+      <span className="score-pips" aria-hidden="true">
+        {Array.from({ length: SCORE_MAX }, (_, i) => (
+          <i key={i} className={i < score ? "on" : ""} />
+        ))}
+      </span>
+      {score}/{SCORE_MAX}
+    </span>
+  );
+}
+
+// Weekly move as a heat pill: the bigger the move, the stronger the fill (full at 10%).
+function MovePill({ pct }: { pct: number | null }) {
+  if (pct == null) return null;
+  const fill = Math.round(8 + Math.min(Math.abs(pct) / 10, 1) * 30);
+  const color = pct >= 0 ? "var(--green)" : "var(--red)";
+  return (
+    <span className="move-pill" style={{ color, background: `color-mix(in srgb, ${color} ${fill}%, transparent)` }}>
+      {fmtPct(pct)}
+    </span>
+  );
+}
+
+// Tile hues avoid green, red and amber, which carry meaning elsewhere.
+const TILE_COLORS = ["#9d7bff", "#ff7ad9", "#5cb8ff", "#c58bff", "#7c9bff", "#f59be8"];
+
+function StockTile({ symbol }: { symbol: string }) {
+  let hash = 0;
+  for (const ch of symbol) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const color = TILE_COLORS[hash % TILE_COLORS.length];
+  return (
+    <span className="stock-tile" aria-hidden="true" style={{ color, background: `color-mix(in srgb, ${color} 18%, transparent)` }}>
+      {symbol.slice(0, 2)}
+    </span>
+  );
+}
+
+const isFreshBreakout = (s: Stock) => s.status === "active" && s.breakout_age_weeks === 0;
+
+const chartUrl = (symbol: string) =>
+  `https://in.tradingview.com/chart/966eATtq/?symbol=NSE%3A${encodeURIComponent(symbol)}`;
+
 const COLUMNS: Column[] = [
   {
     key: "symbol",
@@ -210,7 +276,9 @@ const COLUMNS: Column[] = [
     numeric: false,
     render: (s) => (
       <span className="symbol-cell">
+        <StockTile symbol={s.symbol} />
         {s.symbol}
+        {isFreshBreakout(s) && <span className="new-tag" title="Broke out this week">New</span>}
         {s.circuit_trap && (
           <span
             className="flag-badge flag-trap"
@@ -230,7 +298,7 @@ const COLUMNS: Column[] = [
         )}
         <a
           className="chart-link"
-          href={`https://in.tradingview.com/chart/966eATtq/?symbol=NSE%3A${encodeURIComponent(s.symbol)}`}
+          href={chartUrl(s.symbol)}
           target="_blank"
           rel="noopener noreferrer"
           onClick={(e) => e.stopPropagation()}
@@ -253,7 +321,7 @@ const COLUMNS: Column[] = [
     value: (s) => s.symbol,
   },
   { key: "exchange", label: "Exchange", numeric: false, render: (s) => s.exchange, value: (s) => s.exchange },
-  { key: "name", label: "Name", numeric: false, render: (s) => s.name, value: (s) => s.name },
+  { key: "name", label: "Name", numeric: false, render: (s) => <span className="name-cell" title={s.name}>{s.name}</span>, value: (s) => s.name },
   { key: "current_price", label: "Price", numeric: true, render: (s) => fmtPrice(s.current_price), value: (s) => s.current_price },
   { key: "current_volume", label: "Volume", numeric: true, render: (s) => fmtInt(s.current_volume), value: (s) => s.current_volume },
   { key: "market_cap", label: "Market Cap", numeric: true, render: (s) => fmtCrore(s.market_cap), value: (s) => s.market_cap },
@@ -261,7 +329,7 @@ const COLUMNS: Column[] = [
   { key: "week_52_high", label: "52-Week High", numeric: true, render: (s) => fmtPrice(s.week_52_high), value: (s) => s.week_52_high },
   { key: "weekly_close", label: "Weekly Close", numeric: true, render: (s) => fmtPrice(s.weekly_close), value: (s) => s.weekly_close },
   { key: "weekly_volume", label: "Weekly Volume", numeric: true, render: (s) => fmtInt(s.weekly_volume), value: (s) => s.weekly_volume },
-  { key: "weekly_pct_change", label: "Weekly % Chg", numeric: true, colorize: true, render: (s) => fmtPct(s.weekly_pct_change), value: (s) => s.weekly_pct_change },
+  { key: "weekly_pct_change", label: "Weekly % Chg", numeric: true, render: (s) => <MovePill pct={s.weekly_pct_change} />, value: (s) => s.weekly_pct_change },
   { key: "ema_21d", label: "21D EMA", numeric: true, render: (s) => fmtPrice(s.ema_21d), value: (s) => s.ema_21d },
   { key: "ema_50d", label: "50D EMA", numeric: true, render: (s) => fmtPrice(s.ema_50d), value: (s) => s.ema_50d },
   { key: "ema_200d", label: "200D EMA", numeric: true, render: (s) => fmtPrice(s.ema_200d), value: (s) => s.ema_200d },
@@ -279,8 +347,10 @@ const COLUMNS: Column[] = [
   { key: "breakout_level", label: "Breakout Level", numeric: true, render: (s) => fmtPrice(s.breakout_level), value: (s) => s.breakout_level },
   { key: "consolidation_weeks", label: "Cons. Weeks", numeric: true, render: (s) => fmtInt(s.consolidation_weeks), value: (s) => s.consolidation_weeks },
   { key: "consolidation_range_pct", label: "Cons. Range %", numeric: true, render: (s) => fmtPct(s.consolidation_range_pct), value: (s) => s.consolidation_range_pct },
-  { key: "extension_pct", label: "Extension %", numeric: true, colorize: true, render: (s) => fmtPct(s.extension_pct), value: (s) => s.extension_pct },
-  { key: "breakout_age_weeks", label: "Breakout Age", numeric: true, render: (s) => fmtInt(s.breakout_age_weeks), value: (s) => s.breakout_age_weeks },
+  { key: "extension_pct", label: "Extension %", numeric: true, render: (s) => fmtPct(s.extension_pct), value: (s) => s.extension_pct,
+    // Further past the level is riskier, not better: amber once it fails the score's <=10% test.
+    colorClass: (s) => (s.extension_pct == null ? "" : s.extension_pct < 0 ? "negative" : s.extension_pct > 10 ? "warning" : "") },
+  { key: "breakout_age_weeks", label: "Breakout Age", numeric: true, render: (s) => (s.breakout_age_weeks == null ? "" : s.breakout_age_weeks === 0 ? "This wk" : `${s.breakout_age_weeks}w`), value: (s) => s.breakout_age_weeks },
   { key: "avg_weekly_volume", label: "Avg Weekly Vol", numeric: true, render: (s) => fmtInt(s.avg_weekly_volume), value: (s) => s.avg_weekly_volume },
   {
     key: "breakout_volume_ratio",
@@ -326,16 +396,8 @@ const COLUMNS: Column[] = [
     key: "score",
     label: "Score",
     numeric: true,
-    render: (s) => (
-      <span className="score-cell" title={scoreTooltip(s)}>
-        {scoreStock(s)}/{SCORE_MAX}
-      </span>
-    ),
+    render: (s) => <ScoreMeter stock={s} />,
     value: (s) => scoreStock(s),
-    colorClass: (s) => {
-      const sc = scoreStock(s);
-      return sc >= 6 ? "positive" : sc >= 4 ? "warning" : "";
-    },
   },
   {
     key: "status",
@@ -361,7 +423,7 @@ const COLUMNS: Column[] = [
     value: (s) =>
       s.current_price != null && s.ema_10w ? ((s.current_price - s.ema_10w) / s.ema_10w) * 100 : null,
     colorClass: (s) =>
-      s.current_price != null && s.ema_10w ? (s.current_price >= s.ema_10w ? "positive" : "negative") : "",
+      s.current_price != null && s.ema_10w ? (s.current_price >= s.ema_10w ? "" : "negative") : "",
   },
   { key: "ema_13w", label: "13W EMA", numeric: true, render: (s) => fmtPrice(s.ema_13w), value: (s) => s.ema_13w },
   { key: "stock_age", label: "Stock Age", numeric: true, render: (s) => fmtAge(s.stock_age_days), value: (s) => s.stock_age_days },
@@ -381,14 +443,20 @@ const DEFAULT_VISIBLE = [
   "breakout_age_weeks", "extension_pct", "breakout_volume_ratio", "ema_trend", "stop_dist",
 ];
 
+// What moved and how good the setup is come first; supporting metrics follow.
+const LEADING_COLUMNS = [
+  "name", "current_price", "weekly_pct_change", "score", "status",
+  "extension_pct", "stop_dist", "breakout_age_weeks", "breakout_volume_ratio", "ema_trend", "market_cap",
+];
+
 const DEFAULT_COLUMN_ORDER = [
-  "name",
+  ...LEADING_COLUMNS,
   ...GROUP_ORDER.flatMap((g) =>
-    COLUMNS.filter((c) => c.key !== PINNED_COLUMN_KEY && c.key !== "name" && COLUMN_GROUPS[c.key] === g).map((c) => c.key)
+    COLUMNS.filter((c) => c.key !== PINNED_COLUMN_KEY && !LEADING_COLUMNS.includes(c.key) && COLUMN_GROUPS[c.key] === g).map((c) => c.key)
   ),
 ];
 
-const COLUMN_ORDER_COOKIE = "iss_column_order";
+const COLUMN_ORDER_COOKIE = "iss_column_order_v2";  // v2: price/move/score lead
 const COLUMN_VISIBLE_COOKIE = "iss_column_visible_v3";  // v3: flags -> status/stop_dist
 const WATCHLIST_COOKIE = "iss_watchlist";
 
@@ -427,7 +495,7 @@ const TOUR_STEPS: { title: string; body: string }[] = [
   },
   {
     title: "Check the market first",
-    body: "The banner at the top shows the market regime: green \"Buy zone\" means NIFTY 50 is above its 40-week average and new buys are OK; red \"No-buy zone\" means step back and wait. Open Index Check-in for the detailed index picture.",
+    body: "The banner at the top shows the market regime: green \"Buy zone\" means NIFTY 50 is above its 40-week average and new buys are OK; red \"No-buy zone\" means step back and wait. Click it for the detailed index picture.",
   },
   {
     title: "Pick your breakout basis",
@@ -435,7 +503,7 @@ const TOUR_STEPS: { title: string; body: string }[] = [
   },
   {
     title: "Filters & presets",
-    body: "The filter chips come preloaded with sensible course defaults (min ₹1,000 Cr market cap, 1.5x breakout volume, and more). Click any chip to adjust. The Presets row gives one-click setups: \"Fresh breakout\" for recent moves, \"Tight base\" for coiled consolidations.",
+    body: "Start from a one-click preset: \"Fresh breakout\" for recent moves, \"Tight base\" for coiled consolidations. The filters beside them come preloaded with course defaults (min ₹1,000 Cr market cap, 1.5x breakout volume, and more) — click any one to adjust it. Results update instantly.",
   },
   {
     title: "Read the results",
@@ -443,7 +511,7 @@ const TOUR_STEPS: { title: string; body: string }[] = [
   },
   {
     title: "Build your watchlist",
-    body: "Click + next to any symbol to pin it to your watchlist — it stays visible at the top regardless of filters, so you can track your holdings and candidates. The chart icon opens the stock on TradingView.",
+    body: "Click the star next to any symbol to pin it to your watchlist — it stays visible at the top regardless of filters, so you can track your holdings and candidates. The chart icon opens the stock on TradingView.",
   },
   {
     title: "Data freshness",
@@ -463,6 +531,18 @@ const PRESETS: { label: string; criteria: ScreenerCriteria; tooltip?: string }[]
     tooltip: "Stocks basing in a 4+ week box under their breakout high — candidates for the course's add-on rule when the box breaks.",
   },
 ];
+
+// Presets compare equal to the live criteria regardless of cleared (undefined/false) keys.
+const criteriaKeyOf = (c: ScreenerCriteria) =>
+  JSON.stringify(Object.entries(c).filter(([, v]) => v != null && v !== false).sort(([a], [b]) => a.localeCompare(b)));
+
+// An index whose feed stopped updating: its EMAs decay to the last price and would
+// otherwise read as a healthy uptrend.
+const INDEX_STALE_DAYS = 10;
+const isIndexStale = (idx: MarketIndex, dataAsOf: string | null | undefined) =>
+  idx.last_updated != null &&
+  dataAsOf != null &&
+  (Date.parse(dataAsOf) - Date.parse(idx.last_updated)) / 86_400_000 > INDEX_STALE_DAYS;
 
 type BootPhase = "booting" | "fetching" | "ready" | "done";
 const BOOT_ORDER: BootPhase[] = ["booting", "fetching", "ready", "done"];
@@ -652,11 +732,6 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [universe]);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    runScreen(criteria);
-  };
-
   const applyFilter = (patch: Partial<ScreenerCriteria>) => {
     const next = { ...criteria, ...patch };
     setCriteria(next);
@@ -745,6 +820,8 @@ function App() {
       sort
     );
   }, [searchQuery, allStocks, results, sort]);
+
+  const activePresetKey = criteriaKeyOf(criteria);
 
   type FilterBlock = { key: string; group: Group; node: React.ReactNode };
 
@@ -915,9 +992,13 @@ function App() {
   ];
 
   const orderedFilterBlocks = GROUP_ORDER.flatMap((g) => filterBlocks.filter((f) => f.group === g));
+  // A filter that is switched on always stays in the main row, so a preset can never
+  // narrow the results through a control the user can't see.
   const primaryFilterKeys = new Set(["market_cap", "liquidity", "stock_age"]);
-  const primaryFilterBlocks = orderedFilterBlocks.filter((f) => primaryFilterKeys.has(f.key));
-  const advancedFilterBlocks = orderedFilterBlocks.filter((f) => !primaryFilterKeys.has(f.key));
+  const isShownInRow = (f: FilterBlock) =>
+    primaryFilterKeys.has(f.key) || FILTER_CRITERIA_KEYS[f.key].some((k) => criteria[k] != null);
+  const primaryFilterBlocks = orderedFilterBlocks.filter(isShownInRow);
+  const advancedFilterBlocks = orderedFilterBlocks.filter((f) => !isShownInRow(f));
 
   // Header + row markup shared by the watchlist table and the main results table,
   // so sorting, column order, and visibility stay in lockstep between them.
@@ -962,10 +1043,18 @@ function App() {
     </tr>
   );
 
+  const topScores = useMemo(
+    () =>
+      [...results]
+        .sort((a, b) => scoreStock(b) - scoreStock(a) || (b.weekly_pct_change ?? 0) - (a.weekly_pct_change ?? 0))
+        .slice(0, 3),
+    [results]
+  );
+
   const renderRow = (s: Stock) => {
     const watched = watchlist.includes(s.symbol);
     return (
-      <tr key={s.id} className={s.status === "ended" ? "row-ended" : ""}>
+      <tr key={s.id} className={s.status === "ended" ? "row-ended" : isFreshBreakout(s) ? "row-fresh" : ""}>
         <td className="pinned-column col-text symbol">
           <span className="symbol-cell">
             <button
@@ -975,7 +1064,7 @@ function App() {
               aria-label={watched ? `Remove ${s.symbol} from watchlist` : `Add ${s.symbol} to watchlist`}
               onClick={() => toggleWatch(s.symbol)}
             >
-              {watched ? "×" : "+"}
+              {watched ? "★" : "☆"}
             </button>
             {pinnedColumn.render(s)}
           </span>
@@ -1040,7 +1129,13 @@ function App() {
         </div>
       )}
       <div className="topbar">
-        <h1>Momentum Stock Screener</h1>
+        <h1 className="brand">
+          <svg viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">
+            <rect width="28" height="28" rx="8" fill="var(--accent)" />
+            <path d="M6 19.5L11.5 13L15 16.5L21.5 8.5M16.5 8.5H21.5V13.5" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          Momentum
+        </h1>
         <div className="basis-toggle">
           <button className={criteria.basis !== "52W" ? "active" : ""} onClick={() => handleBasisChange("ATH")}>
             All-Time High
@@ -1049,35 +1144,37 @@ function App() {
             52-Week High
           </button>
         </div>
-        <button type="button" className="index-panel-toggle" onClick={() => setIndexPanelOpen((v) => !v)}>
-          Index Check-in {indexPanelOpen ? "▴" : "▾"}
+        <button
+          type="button"
+          className={"market-toggle" + (marketRegime ? ` ${marketRegime}` : "")}
+          aria-expanded={indexPanelOpen}
+          title={
+            marketRegime === "buy"
+              ? "NIFTY 50 is above its 40-week EMA — the course green-lights new buys. Click for index details."
+              : marketRegime === "nobuy"
+              ? "NIFTY 50 closed below its 40-week EMA — course rule: stop buying until it reclaims the line. Click for index details."
+              : "Index details"
+          }
+          onClick={() => setIndexPanelOpen((v) => !v)}
+        >
+          {marketRegime === "buy" ? "● Market: Buy zone" : marketRegime === "nobuy" ? "● Market: No-buy zone" : "Market"}{" "}
+          {indexPanelOpen ? "▴" : "▾"}
         </button>
-        {marketRegime && (
-          <span
-            className={"market-regime " + marketRegime}
-            title={
-              marketRegime === "buy"
-                ? "NIFTY 50 is above its 40-week EMA — the course green-lights new buys."
-                : "NIFTY 50 closed below its 40-week EMA — course rule: stop buying until it reclaims the line."
-            }
-          >
-            {marketRegime === "buy" ? "● Market: Buy zone" : "● Market: No-buy zone"}
+        {status && (
+          <span className={"data-status" + (status.refreshing ? " refreshing" : "")}>
+            Data as of {status.data_as_of ?? "never"}
+            {status.refreshing && " — refreshing..."}
           </span>
         )}
         <button
           type="button"
-          className="index-panel-toggle"
+          className="tour-button"
           title="Replay the intro tour"
+          aria-label="Replay the intro tour"
           onClick={() => setTourStep(0)}
         >
-          ? Tour
+          ?
         </button>
-        {status && (
-          <span className={"data-status" + (status.refreshing ? " refreshing" : "")}>
-            Data as of: {status.data_as_of ?? "never"}
-            {status.refreshing && " — refreshing..."}
-          </span>
-        )}
       </div>
 
       {indexPanelOpen && (
@@ -1095,16 +1192,25 @@ function App() {
             </thead>
             <tbody>
               {indexes.map((idx) => {
+                const stale = isIndexStale(idx, status?.data_as_of);
+                const fmtEma = (ema: number | null | undefined) => (stale ? "—" : fmtPrice(ema));
                 const emaClass = (ema: number | null | undefined) =>
-                  idx.current_price == null || ema == null ? "" : idx.current_price >= ema ? "positive" : "negative";
+                  stale || idx.current_price == null || ema == null ? "" : idx.current_price >= ema ? "positive" : "negative";
                 return (
-                  <tr key={idx.id}>
-                    <td className="col-text">{idx.name}</td>
+                  <tr key={idx.id} className={stale ? "index-stale" : ""}>
+                    <td className="col-text">
+                      {idx.name}
+                      {stale && (
+                        <span className="stale-badge" title="This index's data feed has stopped updating, so its averages can't be trusted.">
+                          Stale since {idx.last_updated}
+                        </span>
+                      )}
+                    </td>
                     <td>{fmtPrice(idx.current_price)}</td>
-                    <td className={emaClass(idx.ema_21d)}>{fmtPrice(idx.ema_21d)}</td>
-                    <td className={emaClass(idx.ema_50d)}>{fmtPrice(idx.ema_50d)}</td>
-                    <td className={emaClass(idx.ema_200d)}>{fmtPrice(idx.ema_200d)}</td>
-                    <td className={emaClass(idx.ema_300d)}>{fmtPrice(idx.ema_300d)}</td>
+                    <td className={emaClass(idx.ema_21d)}>{fmtEma(idx.ema_21d)}</td>
+                    <td className={emaClass(idx.ema_50d)}>{fmtEma(idx.ema_50d)}</td>
+                    <td className={emaClass(idx.ema_200d)}>{fmtEma(idx.ema_200d)}</td>
+                    <td className={emaClass(idx.ema_300d)}>{fmtEma(idx.ema_300d)}</td>
                   </tr>
                 );
               })}
@@ -1121,7 +1227,25 @@ function App() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="filter-bar">
+      <div className="filter-bar">
+        <div className="preset-group" role="group" aria-label="Presets">
+          {PRESETS.map((p) => {
+            const active = criteriaKeyOf(p.criteria) === activePresetKey;
+            return (
+              <button
+                key={p.label}
+                type="button"
+                className={"preset-button" + (active ? " active" : "")}
+                aria-pressed={active}
+                title={p.tooltip}
+                onClick={() => applyPreset(p.criteria)}
+              >
+                {p.label}
+              </button>
+            );
+          })}
+        </div>
+        <span className="filter-separator" />
         {primaryFilterBlocks.map((f) => <div key={f.key}>{f.node}</div>)}
         {(() => {
           const key = isAth ? "new_all_time_high_this_week" : "new_52_week_high_this_week";
@@ -1134,10 +1258,55 @@ function App() {
               title={FIELD_INFO.new_high_toggle}
               onClick={() => applyFilter({ [key]: !active } as Partial<ScreenerCriteria>)}
             >
-              {active ? "Only " : ""}{isAth ? "new ATH this week" : "new 52W high this week"}
+              {isAth ? "New ATH this week" : "New 52W high this week"}
             </button>
           );
         })()}
+        <button
+          type="button"
+          className="advanced-filter-toggle"
+          aria-expanded={advancedFiltersOpen}
+          onClick={() => setAdvancedFiltersOpen((open) => !open)}
+        >
+          {advancedFiltersOpen ? "Hide filters" : `+ ${advancedFilterBlocks.length} more filters`}
+        </button>
+      </div>
+
+      {advancedFiltersOpen && (
+        <div className="advanced-filter-bar">
+          {advancedFilterBlocks.map((f) => <div key={f.key}>{f.node}</div>)}
+        </div>
+      )}
+
+      {error && <p className="error">{error}</p>}
+
+      {topScores.length === 3 && results.length > 3 && !searchQuery.trim() && (
+        <section className="spotlight" aria-label="Highest scores in this screen">
+          <h2>Highest scores</h2>
+          {topScores.map((s) => (
+            <a
+              key={s.id}
+              className="spotlight-card"
+              href={chartUrl(s.symbol)}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`Open ${s.symbol} chart on TradingView`}
+            >
+              <StockTile symbol={s.symbol} />
+              <span className="spotlight-id">
+                <strong>{s.symbol}</strong>
+                <span>{s.name}</span>
+              </span>
+              <span className="spotlight-stats">
+                <MovePill pct={s.weekly_pct_change} />
+                <ScoreMeter stock={s} />
+              </span>
+            </a>
+          ))}
+        </section>
+      )}
+
+      <div className="table-toolbar">
         <span className="status-filter-group" title={FIELD_INFO.status_filter}>
           {STATUS_ORDER.map((st) => {
             const selected = (criteria.statuses ?? []).includes(st);
@@ -1159,83 +1328,6 @@ function App() {
             );
           })}
         </span>
-        <button
-          type="button"
-          className="advanced-filter-toggle"
-          aria-expanded={advancedFiltersOpen}
-          onClick={() => setAdvancedFiltersOpen((open) => !open)}
-        >
-          {advancedFiltersOpen ? "Hide more filters" : `More filters (${advancedFilterBlocks.length})`}
-        </button>
-      </form>
-
-      {advancedFiltersOpen && (
-        <div className="advanced-filter-bar">
-          {advancedFilterBlocks.map((f) => <div key={f.key}>{f.node}</div>)}
-        </div>
-      )}
-
-      <div className="presets-row">
-        <span className="presets-label">Presets:</span>
-        {PRESETS.map((p) => (
-          <button
-            key={p.label}
-            type="button"
-            className="range-filter-button"
-            title={p.tooltip}
-            onClick={() => applyPreset(p.criteria)}
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="screen-row">
-        <button type="button" className="screen-button" disabled={loading} onClick={() => runScreen(criteria)}>
-          {loading ? "Screening..." : "Screen"}
-        </button>
-      </div>
-
-      {error && <p className="error">{error}</p>}
-
-      {!loading && !error && sortedResults.length === 0 && (
-        <div className="empty-state">
-          <strong>No stocks match this screen.</strong>
-          {(criteria.new_all_time_high_this_week || criteria.new_52_week_high_this_week) &&
-            <span> New highs reset every Monday, so early-week results can be sparse.</span>}
-          <div className="empty-state-actions">
-            {(criteria.new_all_time_high_this_week || criteria.new_52_week_high_this_week) && (
-              <button
-                type="button"
-                onClick={() => applyFilter({
-                  [isAth ? "new_all_time_high_this_week" : "new_52_week_high_this_week"]: false,
-                } as Partial<ScreenerCriteria>)}
-              >
-                Show broader candidates
-              </button>
-            )}
-            <button type="button" onClick={() => applyPreset(DEFAULT_CRITERIA)}>Reset course defaults</button>
-          </div>
-        </div>
-      )}
-
-      {watchlist.length > 0 && (
-        <div className="watchlist-section">
-          <button type="button" className="watchlist-header" onClick={() => setWatchlistOpen((v) => !v)}>
-            Watchlist ({sortedWatchlist.length}) {watchlistOpen ? "▴" : "▾"}
-          </button>
-          {watchlistOpen && (
-            <div className="table-wrap watchlist-wrap">
-              <table>
-                <thead>{headerRow}</thead>
-                <tbody>{sortedWatchlist.map(renderRow)}</tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-
-      <div className="table-toolbar">
         <span className="result-count">
           {loading
             ? "Updating results…"
@@ -1289,9 +1381,45 @@ function App() {
         </div>
       </div>
 
+      {!loading && !error && sortedResults.length === 0 && !searchQuery.trim() && (
+        <div className="empty-state">
+          <strong>No stocks match this screen.</strong>
+          {(criteria.new_all_time_high_this_week || criteria.new_52_week_high_this_week) &&
+            <span> New highs reset every Monday, so early-week results can be sparse.</span>}
+          <div className="empty-state-actions">
+            {(criteria.new_all_time_high_this_week || criteria.new_52_week_high_this_week) && (
+              <button
+                type="button"
+                onClick={() => applyFilter({
+                  [isAth ? "new_all_time_high_this_week" : "new_52_week_high_this_week"]: false,
+                } as Partial<ScreenerCriteria>)}
+              >
+                Show broader candidates
+              </button>
+            )}
+            <button type="button" onClick={() => applyPreset(DEFAULT_CRITERIA)}>Reset course defaults</button>
+          </div>
+        </div>
+      )}
+
       <div className="table-wrap">
         <table>
           <thead>{headerRow}</thead>
+          {sortedWatchlist.length > 0 && !searchQuery.trim() && (
+            <tbody className="watchlist-body">
+              <tr className="section-row">
+                <td colSpan={orderedVisibleColumns.length + 1}>
+                  <button type="button" aria-expanded={watchlistOpen} onClick={() => setWatchlistOpen((v) => !v)}>
+                    ★ Watchlist ({sortedWatchlist.length}) {watchlistOpen ? "▴" : "▾"}
+                  </button>
+                </td>
+              </tr>
+              {watchlistOpen && sortedWatchlist.map(renderRow)}
+              <tr className="section-row section-row-outside">
+                <td colSpan={orderedVisibleColumns.length + 1}>Screen results ({displayedResults.length})</td>
+              </tr>
+            </tbody>
+          )}
           <tbody>
             {searchQuery.trim() ? (
               <>

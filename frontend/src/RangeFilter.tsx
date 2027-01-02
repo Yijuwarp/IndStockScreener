@@ -85,13 +85,19 @@ export function RangeFilterButton({ label, fields, criteria, onApply, tooltip }:
       <button
         type="button"
         className={"range-filter-button" + (isActive ? " active" : "")}
-        onClick={openPopover}
+        onClick={() => (open ? setOpen(false) : openPopover())}
         title={tooltip}
       >
         {summary()} ▾
       </button>
       {open && (
-        <div className="range-filter-popover">
+        <div
+          className="range-filter-popover"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && e.target instanceof HTMLInputElement) apply();
+            if (e.key === "Escape") setOpen(false);
+          }}
+        >
           {fields.map((f) => (
             <div key={f.criteriaKey as string} className="range-filter-row">
               <label>{f.label}</label>
