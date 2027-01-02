@@ -14,6 +14,10 @@ from app.services.ingestion import batch_upsert_stock_history, recompute_cap_cat
 from app.services.index_ingestion import refresh_all_indexes
 
 
+# Stocks allowed to lag (delisted or dud tickers) before the data counts as stale.
+MAX_DUD_STOCKS = 25
+
+
 class RefreshStatus:
     def __init__(self):
         self.refreshing = False
@@ -75,7 +79,12 @@ def check_and_refresh() -> None:
             except Exception:
                 pass  # no network / NSE archive down -- retry next startup
         latest = _latest_last_updated(db)
-        never_updated_count = db.query(Stock).filter(Stock.last_updated.is_(None)).count()
+        cutoff = most_recent_weekday(dt.date.today())
+        behind_count = (
+            db.query(Stock)
+            .filter(Stock.last_updated.is_(None) | (Stock.last_updated < cutoff))
+            .count()
+        )
     finally:
         db.close()
 
@@ -88,12 +97,11 @@ def check_and_refresh() -> None:
     if os.environ.get("DISABLE_SELF_REFRESH"):
         return
 
-    cutoff = most_recent_weekday(dt.date.today())
-    # Many never-updated stocks means a fresh deploy or a refresh that died partway
-    # (oldest alone would miss them). A tolerance is needed because a handful of
+    # Many stocks behind means a fresh deploy or a refresh that died partway, which
+    # the latest date alone would miss. A tolerance is needed because a handful of
     # delisted/dud tickers never get data and would otherwise force a futile
     # refresh on every startup.
-    stale = oldest is None or oldest < cutoff or never_updated_count > 25
+    stale = latest is None or latest < cutoff or behind_count > MAX_DUD_STOCKS
 
     if not stale:
         return
